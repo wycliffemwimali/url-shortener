@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:shortener-tests;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ''
+  flyway:
+    baseline-on-migrate: false
+app:
+  base-url: https://sho.rt
+  allowed-origins: http://localhost:5173,http://localhost:4173

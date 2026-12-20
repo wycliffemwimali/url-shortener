@@ -1,152 +1,234 @@
 # Little Link
 
-A small URL shortener built with Java 17+, Spring Boot, JDBC, and H2. The responsive frontend is a Vue 3 progressive web app built with Vite and served by Spring Boot. Shared components, composables, and a central API client keep the UI implementation reusable.
+A URL-shortening workspace built for the APA Insurance Digital Factory assessment. A creator enters a long destination URL, receives a persistent short link, and can copy, search and reuse it. Recipients follow the short link to the original destination.
 
-## Run
+This is an **assessment prototype with a shared collection**, not an official APA production service. No insurance, pricing or customer-management policies have been invented.
 
-Build the Vue frontend first (Node 22.12+ and npm):
+Stack: Java 21, Spring Boot 3.5.16, Spring Data JPA, Jakarta Bean Validation, Actuator, Flyway 11.7.2, H2 2.5.252, Vue 3, Vite 7, Lucide Vue and vite-plugin-pwa.
+
+## Run locally
+
+Prerequisites: **Java 21**, **Node 22.12+** (Node 24 tested), npm, and internet access for the first dependency download. Maven Wrapper 3.9.11 is included. No Docker or cloud account is required.
+
+Backend — terminal 1, from the repository root:
 
 ```bash
-npm ci --prefix frontend
-npm run build --prefix frontend
-```
-
-```bash
+cd backend
 ./mvnw spring-boot:run
-# Or, with Maven installed:
-mvn spring-boot:run
 ```
 
-Open **http://localhost:8080**. Links persist in `./data/shortlinks.mv.db` across restarts. Tests use a separate in-memory database.
+Windows: use `mvnw.cmd spring-boot:run`. If Maven is installed, `mvn spring-boot:run` also works from `backend/`.
+
+In IntelliJ, import/reload `backend/pom.xml` as the Maven project. The run configuration must use main class `com.apa.shortener.Application`, module `little-link`, Java 21, and working directory `$PROJECT_DIR$/backend`. Any old `ApaAssesmentApplication` configuration refers to the previous package and must be replaced. You can also create a fresh configuration using the run icon beside `Application.main()`. A shared **Little Link API** (Maven, Java 21) run configuration is provided in `.run/`; it runs Maven directly from `backend/` without using a stale IntelliJ module classpath. If your Java command still lists root `target/classes` or Spring Boot 4.2 jars, reimport `backend/pom.xml` and select the `little-link` module, or use this Maven configuration.
+
+Frontend — terminal 2, from the repository root:
 
 ```bash
-npm run test --prefix frontend
-mvn clean test
-mvn package
-java -jar target/apa-assesment-0.0.1-SNAPSHOT.jar
+cd frontend
+npm ci
+npm run dev
 ```
 
-Set `APP_BASE_URL` to the externally accessible origin when changing the port or deploying:
+- Workspace: **http://localhost:5173** (use the exact URL printed by Vite).
+- API: **http://localhost:8080/api/v1/links**.
+- Health: **http://localhost:8080/actuator/health**.
+- Short links: **http://localhost:8080/r/{code}**.
+
+The frontend connects **directly** to the backend through CORS. There is no Vite proxy. Default permitted origins are `http://localhost:5173` and `http://localhost:4173`. If you use another hostname or port, configure its exact origin on the backend.
+
+To run the production PWA locally instead of the development frontend:
 
 ```bash
-APP_BASE_URL=https://links.example.com java -jar target/apa-assesment-0.0.1-SNAPSHOT.jar
+cd frontend
+npm run pwa
 ```
 
-`DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD` configure H2 storage. The SQL uses H2 syntax; another database requires a schema/query migration. Use HTTPS when deploying; browser clipboard support requires a secure context (localhost works for development).
+Open **http://localhost:4173**, with the backend still running. Use **Install app** when offered or **How to install** for browser-specific instructions. A PWA is installed by the browser; it is not an APK download. Installation on another device requires HTTPS hosting; plain HTTP on a LAN IP is insufficient.
 
-## Frontend
+## Implemented workflows
 
-Vue source lives only in `frontend/`; its generated `dist/` is copied into the jar by Maven. Run `npm run build --prefix frontend` before backend tests or packaging, and rebuild after frontend changes. The legacy static implementation has been removed.
+- Create and resolve persistent short links, preserving destination queries and fragments.
+- Safe explicit retries using `Idempotency-Key`, including simultaneous requests.
+- Shared collection with literal case-insensitive destination search, allowlisted sort, pagination and field selection.
+- Typed request/response contracts, field-level validation and correlation-aware errors.
+- Responsive Vue workspace with reusable controls, inline errors, loading/empty/error/success states, copy feedback and unsaved-input protection.
+- Install guidance, service-worker updates, cached offline shell and disabled offline writes.
+- Health endpoint, privacy-conscious logs, safe local configuration, Flyway migrations and isolated tests.
 
-For live UI development, start the backend and run `npm run dev --prefix frontend`. Vite proxies API requests to port 8080. See [frontend/README.md](frontend/README.md) for the component structure, installation, offline behavior, and PWA verification steps.
+Two practical differentiators are **retry safety** (avoiding duplicate links after uncertain network outcomes) and **literal destination discovery** (`%` and `_` do not turn a URL search into a wildcard query). No synthetic analytics or unnecessary dashboard is included.
 
-For a local installable preview, run `npm run pwa --prefix frontend` and open `http://localhost:4173`. The installation controls offer browser-specific instructions when a native prompt is unavailable.
+## Architecture and structure
 
-The app caches its shell for offline launch. API operations and redirects remain network-only. The UI indicates connectivity and offers install/update controls when supported by the browser.
-
-## Backend structure
+```mermaid
+flowchart LR
+    UI[Vue view and shared components] --> State[Composables]
+    State --> HTTP[Central HTTP client]
+    HTTP -->|REST + explicit CORS| Controller[REST controllers]
+    Controller --> Contract[LinkService interface]
+    Contract --> Impl[LinkServiceImpl]
+    Impl --> Policy[DestinationPolicy]
+    Impl --> Repository[Spring Data JPA repository]
+    Repository --> DB[(Persistent H2)]
+    Flyway[Flyway migrations] --> DB
+```
 
 ```text
-com.example.apaassesment/
-├── ApaAssesmentApplication.java
-├── controller/
-│   ├── LinkController.java
-│   └── RedirectController.java
-├── dto/
-│   ├── request/CreateLinkRequest.java
-│   └── response/
-│       ├── LinkResponse.java
-│       ├── LinkPageResponse.java
-│       └── PaginationResponse.java
-├── service/
-│   ├── LinkService.java                  # interface
-│   └── impl/LinkServiceImpl.java         # business logic
-├── repository/LinkRepository.java        # JDBC queries
-├── model/                               # internal link and operation results
-├── mapper/LinkResponseMapper.java
-└── exception/ApiExceptionHandler.java
+backend/
+  pom.xml, mvnw, mvnw.cmd, .mvn/
+  src/main/java/com/apa/shortener/
+    Application.java
+    config/            # validated origins and explicit CORS
+    controller/        # link resources and recipient redirects
+    service/           # LinkService use-case interface
+      impl/            # transactional workflow implementation
+    repository/        # Spring Data JPA interface
+    entity/            # encapsulated immutable ShortLink state
+    model/             # internal use-case results
+    dto/request/       # validated inbound JSON
+    dto/response/      # typed outbound JSON
+    mapper/            # entity/domain/response mapping
+    domain/policy/     # URL invariants and normalization
+    exception/         # safe ProblemDetail translation
+    filter/            # correlation and response headers
+  src/main/resources/db/migration/
+  src/test/java/com/apa/shortener/{domain,integration,repository}/
+frontend/
+  src/
+    layouts/           # shared application shell
+    views/             # workspace composition
+    components/common/ # buttons, input, card, notices, copy, paging, PWA
+    components/domain/ # short-link form, collection and row
+    composables/       # state, connectivity, cancellation and installation
+    services/          # one HTTP client and one links API module
+    assets/styles/     # tokens and responsive global styles
+  public/icons/
+  tests/               # unit/component tests and live HTTP integration
+scripts/smoke.py        # isolated runtime and restart checks
+.github/workflows/ci.yml
+docs/{SPECIFICATION,VERIFICATION,ENGINEERING_REVIEW}.md
 ```
 
-Controllers depend on the `LinkService` interface through constructor injection; Spring supplies `LinkServiceImpl`. The implementation owns validation, URL generation, idempotency, and transaction boundaries, and delegates SQL to the repository. Internal models are separate from API DTOs.
+Controllers inject the `LinkService` interface, never repositories or `LinkServiceImpl`. Constructor injection is used throughout. Transaction boundaries live in the implementation. Failed unique inserts roll back before retry/conflict recovery. The database is the concurrency authority, not an in-process lock. Read use cases are read-only transactions. JPA entities are never serialized as API responses.
 
-`CreateLinkRequest` defines the accepted JSON body. `LinkResponse`, `LinkPageResponse`, and `PaginationResponse` define the returned JSON. The mapper converts internal links to response DTOs and omits unselected fields without exposing database details. The exception handler returns standard problem details.
+There is one page, so Vue Router, a sidebar and a global store would add no business value. No empty architecture packages are included. There are no mutable links, approval transitions or financial calculations; optimistic versions, monetary calculators and approval audit histories are therefore not applicable.
+
+## Configuration and existing data
+
+Backend settings are environment variables. `backend/.env.example` is a reference; Spring does not automatically load `.env` files—export variables in your shell or configure your IDE.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SERVER_ADDRESS` | `127.0.0.1` | local-only binding |
+| `SERVER_PORT` | `8080` | API port |
+| `DATABASE_URL` | `jdbc:h2:file:./data/shortlinks` | persistent H2 file relative to backend working directory |
+| `DATABASE_USERNAME` | `sa` | local demonstration database account |
+| `DATABASE_PASSWORD` | empty | local demonstration only; externalize a real secret for hosting |
+| `APP_BASE_URL` | `http://localhost:8080` | externally reachable short-link origin, no trailing slash/path |
+| `APP_ALLOWED_ORIGINS` | localhost 5173 and 4173 | comma-separated exact frontend origins; wildcards rejected |
+| `FLYWAY_BASELINE_ON_MIGRATE` | `false` | deliberate adoption of the known legacy schema only |
+
+Frontend: copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_BASE_URL` (default `http://localhost:8080/api/v1`). Vite settings are build-time settings; restart development or rebuild after changing them. This is a public endpoint setting, not a secret.
+
+The old root `data/` directory was **left untouched**. The new independently runnable backend defaults to `backend/data/`. To reuse the original pre-Flyway database, stop the old application, take an offline backup of the root `data/` directory, then run from `backend/`:
+
+```bash
+DATABASE_URL=jdbc:h2:file:../data/shortlinks \
+FLYWAY_BASELINE_ON_MIGRATE=true \
+./mvnw spring-boot:run
+```
+
+This opt-in path is only for the known `links` schema from the earlier implementation. Flyway baselines at version 0, preserves the existing table/rows, and adds the query index. Turn baseline adoption off after success. Do not use automatic baselining against an unknown database. A fixture test verifies preservation of a legacy row; the user's original database was not modified during assessment verification.
+
+Flyway owns schema changes; Hibernate only validates. H2 is explicitly pinned to 2.5.252 to retain compatibility with this workspace's database generation. Flyway 11.7.2 reports that H2 2.5.252 is newer than its declared tested range (2.3.232); the migration, JPA, concurrency and restart checks pass locally, but this version combination needs an upstream-supported alignment before production. Other database engines require a tested migration/configuration change. Tests use in-memory databases; the runtime smoke script uses a unique temporary file database.
 
 ## API contract
 
-| Method | Resource | Behavior |
-| --- | --- | --- |
-| POST | `/api/v1/links` | Create a short link |
-| GET | `/api/v1/links/{code}` | Retrieve link metadata |
-| GET | `/api/v1/links` | List, filter, paginate, and select fields |
-| GET | `/r/{code}` | Redirect to the original URL with `302 Found` |
-
-### Create
+| Method | Path | Result |
+|---|---|---|
+| POST | `/api/v1/links` | 201 new link; 200 identical key replay; 400 invalid input; 409 conflicting key |
+| GET | `/api/v1/links/{code}` | 200 metadata; 404 unknown |
+| GET | `/api/v1/links` | paginated collection |
+| GET | `/r/{code}` | 302 destination; 404 unknown |
+| GET | `/actuator/health` | health only |
 
 ```bash
 curl -i http://localhost:8080/api/v1/links \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: request-123' \
-  -d '{"originalUrl":"https://example.com/articles/a-long-page?source=newsletter"}'
+  -H 'Idempotency-Key: example-request-001' \
+  -d '{"originalUrl":"https://example.com/help/article?source=email#details"}'
+
+curl 'http://localhost:8080/api/v1/links?page=0&size=5&q=example.com&sort=createdAt,desc&fields=code,shortUrl'
 ```
 
-Response: `201 Created`, `Location: /api/v1/links/{code}` and:
+Creation returns `Location: /api/v1/links/{code}`, `Idempotency-Replayed`, `X-Correlation-ID`, and a body such as:
 
 ```json
 {
   "code": "aB3dE7gH",
-  "originalUrl": "https://example.com/articles/a-long-page?source=newsletter",
+  "originalUrl": "https://example.com/help/article?source=email#details",
   "shortUrl": "http://localhost:8080/r/aB3dE7gH",
   "createdAt": "2026-12-01T10:00:00Z"
 }
 ```
 
-Only absolute HTTP(S) URLs with a valid host, no embedded credentials, and a maximum length of 4096 characters are accepted. Surrounding whitespace is removed and Unicode is ASCII-encoded. The server does not fetch destinations.
+URLs must be absolute HTTP(S), have a valid host/port, and contain no credentials or control characters. Whitespace is trimmed and Unicode URI-encoded; the normalized destination must be at most 4096 characters. The service does not fetch or scan destinations.
 
-The optional `Idempotency-Key` is 1–128 characters: letters, digits, `.`, `_`, `:`, or `-`. A retry with the same key and normalized URL returns the same resource with `200 OK` and `Idempotency-Replayed: true`. Reusing a key for another URL returns `409 Conflict`. Keys are stored atomically alongside links and retained indefinitely. Without a key, each POST creates a new resource, even for the same URL.
+Keys are optional, 1–128 characters from letters/digits/`._:-`, and retained with the immutable link. Same key and normalized URL returns identical metadata. A new key or absent key creates a new link, even for the same URL.
 
-Creation is serialized within this single application instance, including transaction commit. Unique database constraints protect codes and keys. Distributed deployment would require database-coordinated conflict handling in place of the process-local serialization.
+List parameters:
 
-### List and retrieve
+- `page`: zero-based, 0–1000000, default 0.
+- `size`: 1–100, default 10.
+- `q`: literal case-insensitive substring of the destination, ≤4096 characters.
+- `sort`: `createdAt`, `originalUrl`, or `code`, followed by `,asc` or `,desc`; default `createdAt,desc`. ID is the stable secondary sort.
+- `fields`: comma-separated subset of `code,originalUrl,shortUrl,createdAt`; also supported on metadata retrieval.
+
+Lists return `{ "data": [...], "pagination": { "page": 0, "size": 10, "totalElements": 1, "totalPages": 1, "hasNext": false } }`. Invalid parameters return 400; out-of-range pages return empty data. Offset pages can shift when new links are inserted.
+
+Errors use `application/problem+json` with HTTP status/title/detail/instance, a correlation ID and applicable `fieldErrors`. Storage failures return 503; unexpected errors return a safe 500. Stack traces, SQL and database credentials are never returned. API and redirect responses are `Cache-Control: no-store`.
+
+## Tests, builds and runtime evidence
 
 ```bash
-curl 'http://localhost:8080/api/v1/links?page=0&size=5&q=example.com&fields=code,shortUrl'
-curl 'http://localhost:8080/api/v1/links/aB3dE7gH?fields=originalUrl,shortUrl'
+# Backend: includes isolated domain, REST, persistence and migration tests
+cd backend
+./mvnw verify
+
+# Frontend: separate terminal, from repository root
+cd frontend
+npm ci
+npm test
+npm run build
+
+# After both builds, from repository root (Python 3, Linux/macOS)
+python3 scripts/smoke.py
 ```
 
-- `page`: zero-based, default `0`, range `0–1000000`.
-- `size`: default `10`, range `1–100`.
-- `q`: case-insensitive literal substring of the destination URL, maximum 4096 characters. `%` and `_` are literal characters.
-- `fields`: comma-separated subset of `code,originalUrl,shortUrl,createdAt`. All fields are returned by default; unknown or empty field names return `400`.
+The smoke script starts its own processes on available loopback ports, creates an isolated temporary database, checks HTTP contracts/CORS/PWA assets, runs Vue component tests against the **real API**, restarts the backend to verify persistence, and stops only the processes it created. It prints the temporary log/evidence location. Live component tests use jsdom and real HTTP; they do not claim actual browser layout or CORS enforcement.
 
-```json
-{
-  "data": [{"code":"aB3dE7gH","shortUrl":"http://localhost:8080/r/aB3dE7gH"}],
-  "pagination": {
-    "page": 0,
-    "size": 5,
-    "totalElements": 1,
-    "totalPages": 1,
-    "hasNext": false
-  }
-}
+To run just the live integration suite against a running backend:
+
+```bash
+cd frontend
+npm run test:integration
 ```
 
-Results are ordered newest first by database ID. Pages beyond the last page return an empty array. Offset pagination is appropriate for this small collection; concurrent inserts can move items between pages, and cursor pagination would be preferable for a large, frequently changing collection.
+Executable backend: `java -jar backend/target/little-link-1.0.0.jar` (from root, this uses root-relative `data/`; preferably run `java -jar target/little-link-1.0.0.jar` from `backend/`). Serve `frontend/dist` separately with HTTPS for hosted PWA use. Do not expose Vite's development server as a production server.
 
-### Errors
+See [verification evidence](docs/VERIFICATION.md), [business specification](docs/SPECIFICATION.md), and [engineering review](docs/ENGINEERING_REVIEW.md). GitHub Actions is configured; remote CI has not been triggered or verified. No commit, push, publication or deployment was performed.
 
-Errors use `application/problem+json` with HTTP status, title, and detail. Malformed JSON, invalid URLs or query parameters return `400`; unknown links return `404`; idempotency conflicts return `409`. Unsupported HTTP methods and media types use standard Spring MVC errors.
+## PWA verification and limitations
 
-## Design decisions
+The production build generates a manifest, actual 192×192 and 512×512 PNGs, a maskable icon, and a service worker. The worker caches only the shell/assets and only falls back to HTML on the application root/index page. API requests and redirects are network-only. No URLs are stored in localStorage or IndexedDB. Already-loaded collection rows remain in memory offline; an offline reload shows the shell, not a cached private collection. Writes are disabled offline and never queued. Reconnection refreshes the collection.
 
-- Resource-oriented routes use nouns and HTTP method semantics. Breaking API changes can be introduced under `/api/v2` while existing `/r/{code}` links remain stable.
-- Random eight-character base62 codes use `SecureRandom`, a collision check, and a database uniqueness constraint.
-- Creation returns synchronously because it only validates input and writes a database row. The frontend uses asynchronous `fetch`, loading/error states, and aborts stale search requests. A queue and `202 Accepted` are unnecessary for this operation; they would fit future bulk imports or destination analysis.
-- URLs are inserted into the DOM as text, never as HTML. Query values use SQL parameters. The public origin is configured rather than derived from an untrusted Host header.
-- This is a shared, single-instance assessment application: all saved URLs appear in its collection. It does not implement users, private collections, expiry, abuse prevention, or rate limiting. Those are deployment-specific follow-up work before offering a public service.
+Browser checklist: visit production preview online; inspect service-worker activation and manifest; install where supported; reload after activation; switch offline and reload `/`; confirm the shell/notice and disabled create/search; reconnect and verify refresh; deploy a second build and exercise the update prompt. Test desktop, 390px mobile layout, keyboard focus, screen-reader feedback and clipboard denial.
 
-## Verification
+Actual browser access was unavailable in this environment. Browser installation, worker activation, offline reload and rendered accessibility/responsiveness are **NOT VERIFIED**. Build and HTTP asset checks are separate evidence, not a substitute.
 
-Integration tests exercise the application over HTTP, covering creation, metadata, exact redirects, idempotent retries and conflicts, simultaneous retries, pagination, filtering, field selection, invalid inputs, missing links, and frontend asset delivery.
+## Security and production scope
 
-Frontend architecture follows [Vue composables guidance](https://vuejs.org/guide/reusability/composables.html); service-worker generation and update prompts use [Vite PWA](https://vite-pwa-org.netlify.app/guide/service-worker-strategies-and-behaviors).
+This shared loopback demonstration has no authentication or ownership model. CORS is not authentication. Do not use confidential/customer data or signed/token-bearing URLs. Public hosting requires identity/access design, rate limiting, abuse response, destination threat policy, TLS, backups/restore testing, retention and monitoring. The shortener intentionally redirects to user-selected websites; it does not guarantee their safety.
+
+The API uses validated inputs, parameterized JPA queries, uniqueness constraints, immutable link state, explicit CORS, safe headers/errors, limited Actuator and correlation-aware logs without full destinations. There are no cookies or sessions, so no cookie-based CSRF workflow is introduced. UI interpolation escapes destination text. No real customer seed data, cloud credentials or database files are tracked.
+
+Operational limitations: H2 is for a single local instance; clustered database deployment is unverified. Literal substring search scans data; large datasets require measured indexing/search changes and possibly cursor pagination. No formal security penetration test, load test, full accessibility audit or backend dependency advisory scan was completed. Material risks are recorded in the engineering review.

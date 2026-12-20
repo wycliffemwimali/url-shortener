@@ -1,40 +1,30 @@
-HELP.md
-target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
-### IntelliJ IDEA ###
-.idea
-*.iws
-*.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
+# Build outputs and local tooling
+**/target/
+**/node_modules/
+**/dist/
+**/dev-dist/
+.idea/
 .vscode/
+*.iml
+*.log
+coverage/
+# Local databases and secrets
+**/data/
+**/backups/
+*.mv.db
+*.trace.db
+*.lock.db
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+# Maven wrapper downloaded binary; scripts and properties are tracked
+**/.mvn/wrapper/maven-wrapper.jar
+# Operating system files
+.DS_Store
+Thumbs.db
 
-# Local database
-data/
-
-# Vue frontend
-frontend/node_modules/
-frontend/dist/
+# Generated Spring Initializr help from the earlier scaffold
+HELP.md

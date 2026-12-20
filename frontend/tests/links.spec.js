@@ -3,8 +3,8 @@ import { defineComponent, ref } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import { useLinks } from '../src/composables/useLinks'
 import { linksApi } from '../src/services/links'
-import LinkForm from '../src/components/links/LinkForm.vue'
-import CopyLinkButton from '../src/components/ui/CopyLinkButton.vue'
+import LinkForm from '../src/components/domain/links/LinkForm.vue'
+import CopyLinkButton from '../src/components/common/CopyLinkButton.vue'
 
 vi.mock('../src/services/links', () => ({ linksApi: { list: vi.fn(), create: vi.fn() } }))
 const emptyPage = { data: [], pagination: { page: 0, size: 5, totalElements: 0, totalPages: 0, hasNext: false } }

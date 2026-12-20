@@ -25,7 +25,5 @@ export default defineConfig({
       cleanupOutdatedCaches: true,
     },
   })],
-  server: { proxy: { '/api': 'http://localhost:8080', '/r': 'http://localhost:8080' } },
-  preview: { proxy: { '/api': 'http://localhost:8080', '/r': 'http://localhost:8080' } },
-  test: { environment: 'jsdom', restoreMocks: true },
+  test: { environment: 'jsdom', restoreMocks: true, include: ['tests/*.spec.js'] },
 })

@@ -1,0 +1,73 @@
+{
+  "recordedAt": "2026-12-01T12:31:21.537159+00:00",
+  "backendSuites": [
+    {
+      "name": "com.apa.shortener.domain.DestinationPolicyTest",
+      "tests": "11",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "0.116"
+    },
+    {
+      "name": "com.apa.shortener.integration.LinkApiIntegrationTest",
+      "tests": "8",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "13.969"
+    },
+    {
+      "name": "com.apa.shortener.repository.LegacyMigrationTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "0.242"
+    },
+    {
+      "name": "com.apa.shortener.repository.LinkPersistenceTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "time": "1.103"
+    }
+  ],
+  "frontendUnitComponentTests": {
+    "tests": 16,
+    "passed": 16,
+    "failed": 0
+  },
+  "frontendLiveHttpTests": {
+    "tests": 3,
+    "passed": 3,
+    "failed": 0,
+    "environment": "jsdom with real Node fetch; browser layout/CORS enforcement not emulated"
+  },
+  "runtime": {
+    "checks": [
+      "backend startup, Flyway migrations, JPA validation and restricted health",
+      "create, correlation, cache prevention and exact redirect",
+      "idempotent replay, conflict, invalid URL, missing link and hidden actuator endpoints",
+      "database search, pagination, sorting and field selection",
+      "direct frontend-origin CORS allowlist",
+      "frontend production server, manifest, actual PNG dimensions and service-worker assets",
+      "Vue component workflow against real HTTP API (jsdom, not browser rendering)",
+      "process restart preserves links and exact redirect destination"
+    ],
+    "result": "PASS",
+    "browser_install_and_offline": "NOT VERIFIED",
+    "log_directory": "/tmp/little-link-smoke-rvlw46if"
+  },
+  "productionDependencyAudit": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "browserVerification": "NOT VERIFIED: browser access host unavailable",
+  "remoteCI": "NOT VERIFIED: configuration only"
+}

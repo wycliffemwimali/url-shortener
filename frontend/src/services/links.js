@@ -8,8 +8,8 @@ export const linksApi = {
       body: JSON.stringify({ originalUrl }),
     })
   },
-  list({ page = 0, size = 5, q = '' } = {}, signal) {
-    const params = new URLSearchParams({ page, size, q, fields: 'code,originalUrl,shortUrl,createdAt' })
+  list({ page = 0, size = 5, q = '', sort = 'createdAt,desc' } = {}, signal) {
+    const params = new URLSearchParams({ page, size, q, sort, fields: 'code,originalUrl,shortUrl,createdAt' })
     return request(`/links?${params}`, { signal })
   },
 }

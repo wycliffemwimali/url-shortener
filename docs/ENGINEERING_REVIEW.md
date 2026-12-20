@@ -1,0 +1,46 @@
+# Engineering review
+
+Scope: local, shared URL-shortener assessment. Source inspection and executed test evidence inform these findings. No arbitrary quality score or production-readiness claim is assigned. See [VERIFICATION.md](VERIFICATION.md) for exact counts and acceptance mapping.
+
+| Area / practice | Applicability | Implementation status | Evidence | Verification | Remaining risk / next step |
+|---|---|---|---|---|---|
+| Domain specification and BDD criteria | REQUIRED | IMPLEMENTED | SPECIFICATION.md written before this assessment refactor; AC-001–011 map to workflows/tests | PASS | no formal stakeholder approval required for routine scope assumptions |
+| Service abstraction / constructor DI | REQUIRED | IMPLEMENTED | controller → service/LinkService → impl/LinkServiceImpl; repository only behind implementation | PASS | service interfaces deliberately live in service/ as requested; no duplicate contracts package |
+| JPA model / typed contracts | REQUIRED | IMPLEMENTED | ShortLink encapsulates immutable state; request/response records; mapping classes | PASS | no edit/delete/version workflow because links are immutable |
+| Business validation | REQUIRED | IMPLEMENTED | @Valid, @NotBlank, @Size; DestinationPolicy validates normalized URI and length | PASS | destination safety/reputation is not verified; service does not crawl URLs |
+| Schema and data integrity | REQUIRED | IMPLEMENTED | Flyway V1/V2, NOT NULL, unique code/key, generated internal PK, createdAt+id index, ddl-auto=validate | PASS | original user's database untouched; tested legacy fixture only |
+| Transaction boundaries / rollback | REQUIRED | IMPLEMENTED | TransactionTemplate inside service write; read-only get/list; real rollback test | PASS | one link row contains idempotency state, avoiding partial related records |
+| Concurrency and idempotency | REQUIRED | IMPLEMENTED | database constraints arbitrate; recovery only after rolled-back insertion; six concurrent request test | PASS | clustered deployment and non-H2 database behavior not verified; no automatic non-idempotent retries |
+| API semantics / versioning | REQUIRED | IMPLEMENTED | /api/v1/links, 201+Location, replay 200, 400/404/409/503, ProblemDetail | PASS | no OpenAPI UI; concrete contract documented instead |
+| Query design | REQUIRED | IMPLEMENTED | parameterized JPQL literal search, Pageable, allowlisted sort and ID secondary order, size≤100 | PASS | substring scans; offset pages shift on insertion; large-scale indexing/cursors deferred |
+| Frontend abstraction | REQUIRED | IMPLEMENTED | thin App/view, shared layout/common/domain components, composables and one HTTP client | PASS | router/store intentionally not applicable to this single-view scope |
+| Real API integration / resilience | REQUIRED | IMPLEMENTED | explicit VITE_API_BASE_URL, no proxy, timeout/cancellation/field errors, stale-response guard | PASS | 3 live jsdom+HTTP tests; browser CORS enforcement itself not verified |
+| Enterprise UI / accessibility | REQUIRED | IMPLEMENTED | navy/teal design tokens, Lucide icons, form labels/ARIA, 44px controls, mobile cards, clear demo label | NOT VERIFIED | actual browser visual, keyboard and assistive-technology checks still required |
+| PWA assets and sensitive-data policy | REQUIRED | IMPLEMENTED | manifest, actual PNGs, production Workbox, root-only fallback, network-only API, no browser record storage | PASS | asset verification is not browser lifecycle verification |
+| Native PWA install/offline/update | REQUIRED | IMPLEMENTED | install composable, browser guidance, connectivity state, disabled writes, update prompt | NOT VERIFIED | browser host unavailable; manual checklist in README |
+| Restricted local exposure / CORS | REQUIRED | IMPLEMENTED | loopback server, validated exact origins, explicit methods/headers, no credentials, health-only actuator | PASS | CORS is not identity/access control; do not publicly expose this shared demo |
+| Secure validation / safe output / errors | REQUIRED | IMPLEMENTED | parameterized JPA; Vue interpolation; no-store/nosniff/frame/referrer headers; safe errors | PASS | full penetration testing and hosted frontend CSP/TLS policy not performed |
+| Authentication / ownership / public abuse controls | DEFERRED | DEFERRED | no false login or fake actor identity; scope disclosed in UI/README | NOT VERIFIED | required before public multi-user hosting; rate limits, authenticated private collections and abuse response needed |
+| Privacy-conscious diagnostics | REQUIRED | IMPLEMENTED | safe correlation ID filter with MDC finally cleanup; code-only creation logs; full URL SQL exception logging suppressed | PASS | centralized log access/retention and production alerting deferred |
+| Health / config / operational timeouts | REQUIRED | IMPLEMENTED | AppProperties validation; Hikari connection timeout; health endpoint; graceful shutdown; browser HTTP timeout | PASS | external monitoring/alerts, recovery SLA and load testing deferred |
+| Persistent migration compatibility | REQUIRED | PARTIALLY IMPLEMENTED | file restart and legacy fixture pass on pinned H2 2.5.252 / Flyway 11.7.2 | PASS | Flyway warns H2 exceeds declared tested range; align supported versions before production; do not downgrade existing files in place |
+| Financial accuracy / controlled approval transitions | NOT APPLICABLE | NOT APPLICABLE | no amounts, premiums, payments or approval states in supplied requirement | NOT VERIFIED | do not invent insurance formulas/workflows |
+| Optimistic locking / relational audit history | NOT APPLICABLE | NOT APPLICABLE | immutable links, no mutable aggregate or consequential human decision | NOT VERIFIED | creation timestamp and operational logs are not authenticated/tamper-resistant audit records |
+| Domain-specific differentiators | RECOMMENDED | IMPLEMENTED | retry safety and literal destination discovery | PASS | no AI, fake charts or arbitrary risk scoring |
+| Automated test quality | REQUIRED | IMPLEMENTED | domain, REST, persistence, migration, concurrency, rollback, frontend and real HTTP tests | PASS | no browser/layout, performance, authorization or outage-chaos suite |
+| Reproducible delivery | REQUIRED | IMPLEMENTED | pinned Maven wrapper, npm lock, .env examples, independent applications, ignored artifacts | PASS | Node/Java install remains prerequisite; smoke script POSIX-only |
+| Dependency review | RECOMMENDED | PARTIALLY IMPLEMENTED | production npm audit reported zero advisories; current official Lucide Vue package used | PASS | dev dependency warnings, full backend advisory scanning and continuous SCA remain deferred |
+| CI automation | OPTIONAL | IMPLEMENTED | .github/workflows/ci.yml builds/tests and invokes isolated smoke script | NOT VERIFIED | configuration only; no commit/push/remote execution authorized |
+| Backups / retention / disaster recovery | DEFERRED | DEFERRED | offline backup guidance for legacy adoption; no deletion/cleanup automation | NOT VERIFIED | define retention, scheduled backups and restore drills for production |
+
+## Decisions and residual risks
+
+- Business scope remains URL shortening. No authentication requirement or insurance policy was supplied, so the safe assessment boundary is an explicitly labelled loopback shared workspace. Public production use is outside this boundary.
+- The earlier root database is preserved without modifying it. A separate backend working directory uses its own data file; adoption of old data requires deliberate configuration and an offline backup. No destructive maintenance was performed.
+- H2 was pinned to the already-used file-format generation rather than silently downgrading existing files. Flyway's declared version range warning is retained and disclosed; upgrading Flyway alone does not necessarily remove that warning. Tests establish local behavior, not vendor-certified compatibility.
+- Link creation is synchronous: validation plus a small transaction does not justify queues or a 202 workflow. Browser requests are asynchronous and cancellable. No offline mutation queue is introduced.
+- The pending frontend idempotency key lives in memory; explicit retry in the same session is safe. Reloading abandons that pending request context. Users can search the collection before creating again; no sensitive destination is stored persistently in browser storage.
+- Authentication, rate limiting, malicious-link reporting/scanning, TLS deployment, durable operational telemetry and backups are prerequisites for a public service, not represented as implemented controls.
+- Formal TDD was not applied uniformly to existing code; a concise specification preceded this refactor, and meaningful tests drove fixes during verification. Existing working components were reused rather than regenerated.
+
+References consulted: [Spring Boot 3.5 configuration](https://docs.spring.io/spring-boot/3.5/appendix/application-properties/), [Vue composables](https://vuejs.org/guide/reusability/composables.html), [Vite PWA development behavior](https://vite-pwa-org.netlify.app/guide/development), [MDN installation requirements](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable), and [Lucide's official Vue package](https://lucide.dev/guide/vue).
